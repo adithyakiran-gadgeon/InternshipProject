@@ -38,8 +38,8 @@ export default function RegisterPage() {
       const res = await authApi.register(data)
       const { user, access_token, refresh_token } = res.data
       loginStore(user, access_token, refresh_token)
-      toast.success('Account created! Welcome to DocQA.')
-      navigate('/dashboard')
+      toast.success('Account created! Welcome to InterviewPrep.')
+      navigate('/')
     } catch (err) {
       const detail = err.response?.data?.detail
       toast.error(typeof detail === 'string' ? detail : 'Registration failed')

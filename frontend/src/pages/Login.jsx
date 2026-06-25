@@ -29,7 +29,7 @@ export default function LoginPage() {
       const res = await authApi.login(data)
       const { user, access_token, refresh_token } = res.data
       login(user, access_token, refresh_token)
-      navigate('/dashboard')
+      navigate('/')
       toast.success(`Welcome back, ${user?.full_name || user?.email}!`)
     } catch (err) {
       const msg = err.response?.data?.detail || 'Invalid credentials'

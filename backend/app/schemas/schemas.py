@@ -1,7 +1,10 @@
 from pydantic import BaseModel, EmailStr, field_validator
-from typing import Optional, List, Any
+from typing import Optional, List
 from datetime import datetime
-from app.models.user import DocumentStatus, QuestionType, MessageRole
+from app.models.user import (
+    DocType, DocumentStatus, SessionStatus,
+    QuestionType, QuestionSource, Difficulty,
+)
 
 
 # ── Auth ──────────────────────────────────────────────
@@ -54,10 +57,8 @@ class UserOut(BaseModel):
 # ── Documents ─────────────────────────────────────────
 class DocumentOut(BaseModel):
     id: str
+    doc_type: DocType
     filename: str
-    original_name: str
-    file_type: str
-    file_size: int
     status: DocumentStatus
     chunk_count: int
     created_at: datetime
@@ -66,119 +67,76 @@ class DocumentOut(BaseModel):
         from_attributes = True
 
 
-class DocumentRenameRequest(BaseModel):
-    original_name: str
+# ── Interview sessions ────────────────────────────────
+class UploadResponse(BaseModel):
+    session_id: str
+    doc_type: str
+    resume_doc_id: Optional[str] = None
+    jd_doc_id: Optional[str] = None
 
 
-# ── Chat ──────────────────────────────────────────────
-class ChatSessionCreate(BaseModel):
-    document_ids: List[str]
-    title: Optional[str] = "New Chat"
+class SessionStatusOut(BaseModel):
+    session_id: str
+    status: SessionStatus
+    progress_message: str = ""
+    error_detail: Optional[str] = None
+    critic_score: Optional[float] = None
+    question_count: int = 0
 
 
-class ChatSessionUpdate(BaseModel):
-    title: str
-
-
-class ChatSessionOut(BaseModel):
-    id: str
-    title: str
-    created_at: datetime
-    updated_at: datetime
-    document_ids: List[str] = []
-
-    class Config:
-        from_attributes = True
-
-
-class MessageOut(BaseModel):
-    id: str
-    role: MessageRole
-    content: str
-    sources: List[dict] = []
-    created_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-class AskRequest(BaseModel):
-    question: str
-
-
-# ── Questionnaire ─────────────────────────────────────
+# ── Questions ─────────────────────────────────────────
 class QuestionOut(BaseModel):
+    """Question as shown to the candidate — model_answer hidden."""
     id: str
     order: int
+    question_text: str
     question_type: QuestionType
-    text: str
-    options: List[str] = []
-    is_required: bool
+    source: QuestionSource
+    difficulty: Difficulty
 
     class Config:
         from_attributes = True
 
 
-class QuestionWithAnswer(QuestionOut):
-    correct_answer: Any
-    explanation: Optional[str]
-
-
-class QuestionnaireOut(BaseModel):
-    id: str
-    document_id: str
-    title: str
-    description: Optional[str]
-    created_at: datetime
+class QuestionsResponse(BaseModel):
+    session_id: str
+    status: SessionStatus
     questions: List[QuestionOut] = []
 
-    class Config:
-        from_attributes = True
+
+# ── Submit / grading ──────────────────────────────────
+class AnswerIn(BaseModel):
+    question_id: str
+    user_answer: str = ""
 
 
-class SubmitAnswersRequest(BaseModel):
-    answers: dict  # {question_id: answer}
+class SubmitRequest(BaseModel):
+    answers: List[AnswerIn]
 
 
-class QuestionResult(BaseModel):
+class SubmitResponse(BaseModel):
+    attempt_id: str
+
+
+class AnswerResult(BaseModel):
     question_id: str
     question_text: str
-    question_type: str
-    your_answer: Any
-    correct_answer: Any
+    question_type: QuestionType
+    source: QuestionSource
+    difficulty: Difficulty
+    user_answer: str
+    model_answer: str
+    explanation: str
     is_correct: bool
-    explanation: Optional[str]
-
-
-class AttemptResult(BaseModel):
-    id: str
     score: float
-    total_questions: int
-    correct_count: int
-    results: List[QuestionResult]
+    max_score: float
+    feedback: str
+
+
+class ResultsResponse(BaseModel):
+    attempt_id: str
+    session_id: str
+    total_score: float
+    max_score: float
     submitted_at: datetime
-    document_id: str
-
-    class Config:
-        from_attributes = True
-
-
-class AttemptSummary(BaseModel):
-    id: str
-    questionnaire_id: str
-    questionnaire_title: str
-    score: float
-    total_questions: int
-    correct_count: int
-    submitted_at: datetime
-
-    class Config:
-        from_attributes = True
-
-
-# ── Dashboard ─────────────────────────────────────────
-class DashboardStats(BaseModel):
-    total_documents: int
-    total_sessions: int
-    total_attempts: int
-    avg_score: Optional[float]
+    results: List[AnswerResult]

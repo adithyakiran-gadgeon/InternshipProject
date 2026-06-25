@@ -3,10 +3,9 @@ import { useAuthStore } from './store/authStore'
 
 import LoginPage from './pages/Login'
 import RegisterPage from './pages/Register'
-import DashboardPage from './pages/Dashboard'
-import ChatPage from './pages/Chat'
-import QuestionnairePage from './pages/Questionnaire'
-import ResultsPage from './pages/Results'
+import UploadPage from './pages/UploadPage'
+import InterviewPage from './pages/InterviewPage'
+import ResultsPage from './pages/ResultsPage'
 import ProtectedRoute from './components/layout/ProtectedRoute'
 
 export default function App() {
@@ -15,19 +14,18 @@ export default function App() {
   return (
     <Routes>
       {/* Public */}
-      <Route path="/login" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
-      <Route path="/register" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <RegisterPage />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route path="/register" element={isAuthenticated ? <Navigate to="/" replace /> : <RegisterPage />} />
 
       {/* Protected */}
       <Route element={<ProtectedRoute />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/chat/:documentId" element={<ChatPage />} />
-        <Route path="/questionnaire/:documentId" element={<QuestionnairePage />} />
-        <Route path="/results/:questionnaireId/:attemptId" element={<ResultsPage />} />
+        <Route path="/" element={<UploadPage />} />
+        <Route path="/interview/:sessionId" element={<InterviewPage />} />
+        <Route path="/results/:attemptId" element={<ResultsPage />} />
       </Route>
 
       {/* Fallback */}
-      <Route path="*" element={<Navigate to={isAuthenticated ? '/dashboard' : '/login'} replace />} />
+      <Route path="*" element={<Navigate to={isAuthenticated ? '/' : '/login'} replace />} />
     </Routes>
   )
 }

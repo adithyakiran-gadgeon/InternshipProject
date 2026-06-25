@@ -17,6 +17,16 @@ EMBEDDING_DIM = 384
 
 _index = None
 _metadata: List[dict] = []
+_model = None
+
+
+def get_embedding_model():
+    """Lazy-loaded sentence-transformers model (all-MiniLM-L6-v2, 384-dim)."""
+    global _model
+    if _model is None:
+        from sentence_transformers import SentenceTransformer
+        _model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+    return _model
 
 
 def _ensure_dir():
@@ -53,7 +63,6 @@ def index_chunks(document_id: str, user_id: str, chunks: List[str]) -> int:
     if not FAISS_AVAILABLE:
         raise RuntimeError("faiss-cpu is not installed. Run: pip install faiss-cpu")
 
-    from app.services.vector_service import get_embedding_model
     idx = _get_index()
     model = get_embedding_model()
 
@@ -75,7 +84,6 @@ def search_similar(query: str, document_ids: List[str], top_k: int = 5) -> List[
     if not FAISS_AVAILABLE:
         return []
 
-    from app.services.vector_service import get_embedding_model
     idx = _get_index()
 
     if idx.ntotal == 0:
@@ -122,7 +130,6 @@ def delete_document_vectors(document_id: str) -> None:
         _save()
         return
 
-    from app.services.vector_service import get_embedding_model
     model = get_embedding_model()
     texts = [m["text"] for m in remaining]
     embeddings = model.encode(texts, normalize_embeddings=True).astype(np.float32)

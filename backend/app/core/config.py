@@ -4,7 +4,7 @@ from typing import List
 
 class Settings(BaseSettings):
     # App
-    APP_NAME: str = "DocQA"
+    APP_NAME: str = "InterviewPrep"
     DEBUG: bool = False
     API_PREFIX: str = "/api/v1"
 
@@ -17,28 +17,18 @@ class Settings(BaseSettings):
     # CockroachDB
     DATABASE_URL: str
 
-    # AWS
-    AWS_ACCESS_KEY_ID: str
-    AWS_SECRET_ACCESS_KEY: str
-    AWS_REGION: str = "us-east-1"
-    S3_BUCKET_NAME: str
-
-    # AWS OpenSearch
-    OPENSEARCH_HOST: str
-    OPENSEARCH_INDEX: str = "docqa_vectors"
-
     # LLM
     GROQ_API_KEY: str
     GEMINI_API_KEY: str
 
-    # Redis (token blacklist + caching)
+    # Web search (interview-question research)
+    TAVILY_API_KEY: str = ""
+
+    # Redis (token blacklist)
     REDIS_URL: str = "redis://redis:6379/0"
 
-    # MLflow (now set via env or passed directly)
-    MLFLOW_TRACKING_URI: str = "http://localhost:5000"
-
-    # Storage mode: "local" uses local filesystem + FAISS, "s3" uses AWS S3 + OpenSearch
-    STORAGE_MODE: str = "local"
+    # MLflow tracing / observability
+    MLFLOW_TRACKING_URI: str = "http://mlflow:5000"
 
     # CORS
     ALLOWED_ORIGINS: List[str] = ["http://localhost:5173", "http://localhost:3000"]
@@ -46,6 +36,7 @@ class Settings(BaseSettings):
     class Config:
         env_file = ".env"
         case_sensitive = True
+        extra = "ignore"  # tolerate leftover AWS/MLflow vars still in .env
 
 
 settings = Settings()

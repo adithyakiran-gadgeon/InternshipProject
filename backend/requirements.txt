@@ -24,6 +24,11 @@ redis==5.0.7
 pillow==10.4.0
 sqlalchemy-cockroachdb==2.0.2
 faiss-cpu==1.8.0
+# AWS S3 Vectors (production vector store) — needs a boto3 with the s3vectors client
+boto3==1.43.36
+# ChromaDB is accessed via its REST API over httpx (run as a separate container).
+# The chromadb python package is intentionally NOT installed: it pins protobuf>=5
+# (breaks google-generativeai) and tokenizers<0.22 (breaks sentence-transformers).
 # Agent stack
 langgraph==0.2.39
 langchain-core==0.3.15

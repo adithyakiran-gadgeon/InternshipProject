@@ -20,4 +20,6 @@ export const interviewApi = {
     api.post(`/interview/submit/${sessionId}`, { answers }),
 
   results: (attemptId) => api.get(`/interview/results/${attemptId}`),
+
+  dashboard: () => api.get('/interview/dashboard'),
 }

@@ -1,8 +1,11 @@
 import os
 import uuid
 import pickle
+import logging
 import numpy as np
 from typing import List, Dict
+
+logger = logging.getLogger(__name__)
 
 try:
     import faiss
@@ -37,13 +40,19 @@ def _load():
     global _index, _metadata
     _ensure_dir()
     if os.path.exists(FAISS_DATA_PATH):
-        with open(FAISS_DATA_PATH, "rb") as f:
-            data = pickle.load(f)
-        _index = data["index"]
-        _metadata = data["metadata"]
-    else:
-        _index = faiss.IndexFlatIP(EMBEDDING_DIM)
-        _metadata = []
+        try:
+            with open(FAISS_DATA_PATH, "rb") as f:
+                data = pickle.load(f)
+            idx = data["index"]
+            _ = idx.ntotal  # sanity-check the unpickled index is usable on this faiss build
+            _index = idx
+            _metadata = data["metadata"]
+            return
+        except Exception as exc:
+            # Corrupt / build-incompatible pickle — don't crash, just rebuild from empty.
+            logger.warning(f"[faiss] could not load {FAISS_DATA_PATH} ({exc}); starting fresh index")
+    _index = faiss.IndexFlatIP(EMBEDDING_DIM)
+    _metadata = []
 
 
 def _save():

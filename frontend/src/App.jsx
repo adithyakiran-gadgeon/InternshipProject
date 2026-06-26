@@ -6,6 +6,7 @@ import RegisterPage from './pages/Register'
 import UploadPage from './pages/UploadPage'
 import InterviewPage from './pages/InterviewPage'
 import ResultsPage from './pages/ResultsPage'
+import DashboardPage from './pages/DashboardPage'
 import ProtectedRoute from './components/layout/ProtectedRoute'
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
       {/* Protected */}
       <Route element={<ProtectedRoute />}>
         <Route path="/" element={<UploadPage />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/interview/:sessionId" element={<InterviewPage />} />
         <Route path="/results/:attemptId" element={<ResultsPage />} />
       </Route>

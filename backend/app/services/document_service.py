@@ -8,7 +8,7 @@ from typing import Tuple
 import mlflow
 from app.services import doc_parser
 from app.services import local_storage
-from app.services import faiss_service
+from app.services import vectors
 
 logger = logging.getLogger(__name__)
 
@@ -36,21 +36,21 @@ def save_and_parse(file_bytes: bytes, content_type: str) -> Tuple[str, str, str]
 
 
 def index_document(document_id: str, user_id: str, parsed_text: str) -> int:
-    """Chunk + embed + index the parsed text into FAISS. Returns chunk count."""
+    """Chunk + embed + index the parsed text into the active vector store. Returns chunk count."""
     chunks = doc_parser.chunk_text(parsed_text)
     if not chunks:
         logger.warning(f"[document] {document_id} produced 0 chunks")
         return 0
-    count = faiss_service.index_chunks(document_id, user_id, chunks)
+    count = vectors.index_chunks(document_id, user_id, chunks)
     logger.info(f"[document] indexed {count} chunks for {document_id}")
     return count
 
 
-@mlflow.trace(name="faiss_retrieve", span_type="RETRIEVER")
+@mlflow.trace(name="vector_retrieve", span_type="RETRIEVER")
 def search_chunks(query: str, document_ids: list, top_k: int = 6) -> list:
-    """Semantic search over the given documents' chunks (FAISS)."""
-    return faiss_service.search_similar(query, document_ids, top_k=top_k)
+    """Semantic search over the given documents' chunks (FAISS or S3 Vectors)."""
+    return vectors.search_similar(query, document_ids, top_k=top_k)
 
 
 def delete_document_vectors(document_id: str) -> None:
-    faiss_service.delete_document_vectors(document_id)
+    vectors.delete_document_vectors(document_id)

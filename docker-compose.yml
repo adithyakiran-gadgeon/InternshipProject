@@ -11,6 +11,16 @@ services:
       - TAVILY_API_KEY=${TAVILY_API_KEY}
       - REDIS_URL=redis://redis:6379/0
       - MLFLOW_TRACKING_URI=http://mlflow:5000
+      # Vector store toggle (faiss = local dev/test, s3 = Amazon S3 Vectors)
+      - VECTOR_STORE=${VECTOR_STORE:-faiss}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-}
+      - AWS_REGION=${AWS_REGION:-us-east-1}
+      - S3_VECTORS_BUCKET=${S3_VECTORS_BUCKET:-}
+      - S3_VECTORS_INDEX=${S3_VECTORS_INDEX:-interview-vectors}
+      # ChromaDB runs as its own container (talked to via REST). Empty host disables it.
+      - CHROMA_HOST=${CHROMA_HOST:-chroma}
+      - CHROMA_PORT=${CHROMA_PORT:-8000}
     depends_on:
       redis:
         condition: service_healthy
@@ -47,6 +57,14 @@ services:
       - mlflow_data:/mlflow
     restart: unless-stopped
 
+  chroma:
+    image: chromadb/chroma:0.5.23
+    ports:
+      - "8001:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+    restart: unless-stopped
+
   redis:
     image: redis:7-alpine
     ports:
@@ -80,3 +98,4 @@ volumes:
   redis_data:
   db_data:
   mlflow_data:
+  chroma_data:

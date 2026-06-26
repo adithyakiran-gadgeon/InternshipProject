@@ -12,6 +12,7 @@ from app.models.user import (
 from app.schemas.schemas import (
     UploadResponse, SessionStatusOut, QuestionsResponse, QuestionOut,
     SubmitRequest, SubmitResponse, ResultsResponse, AnswerResult,
+    DashboardResponse, DashboardSession, DashboardAttempt, DashboardDoc,
 )
 from app.services import document_service
 from app.services.grading_service import grade_answer
@@ -106,6 +107,50 @@ async def upload(
         doc_type=doc_type,
         resume_doc_id=resume_doc.id if resume_doc else None,
         jd_doc_id=jd_doc.id if jd_doc else None,
+    )
+
+
+@router.get("/dashboard", response_model=DashboardResponse)
+def dashboard(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """All of the user's interview sessions with their documents (resume/JD),
+    question counts, and attempt scores — for a scores/attempts overview."""
+    sessions = db.query(InterviewSession).filter(
+        InterviewSession.user_id == current_user.id
+    ).order_by(InterviewSession.created_at.desc()).all()
+
+    out, all_pcts, total_attempts = [], [], 0
+    for s in sessions:
+        q_count = db.query(Question).filter(Question.session_id == s.id).count()
+        attempts = db.query(Attempt).filter(
+            Attempt.session_id == s.id
+        ).order_by(Attempt.submitted_at.desc()).all()
+
+        att_out, best = [], None
+        for a in attempts:
+            pct = round(100 * a.total_score / a.max_score, 1) if a.max_score else 0.0
+            att_out.append(DashboardAttempt(
+                attempt_id=a.id, total_score=a.total_score, max_score=a.max_score,
+                percentage=pct, submitted_at=a.submitted_at,
+            ))
+            all_pcts.append(pct)
+            best = pct if best is None else max(best, pct)
+        total_attempts += len(attempts)
+
+        doc_type = "both" if (s.resume_doc and s.jd_doc) else "jd" if s.jd_doc else "resume"
+        out.append(DashboardSession(
+            session_id=s.id, created_at=s.created_at, status=s.status, doc_type=doc_type,
+            resume=DashboardDoc(id=s.resume_doc.id, filename=s.resume_doc.filename, doc_type=s.resume_doc.doc_type) if s.resume_doc else None,
+            jd=DashboardDoc(id=s.jd_doc.id, filename=s.jd_doc.filename, doc_type=s.jd_doc.doc_type) if s.jd_doc else None,
+            question_count=q_count, attempts=att_out, best_percentage=best,
+        ))
+
+    avg = round(sum(all_pcts) / len(all_pcts), 1) if all_pcts else None
+    return DashboardResponse(
+        total_sessions=len(sessions), total_attempts=total_attempts,
+        avg_percentage=avg, sessions=out,
     )
 
 
@@ -248,7 +293,7 @@ def submit(
     logger.info(f"[submit] session={session_id} grading {len(questions)} questions")
     for q in questions.values():
         user_answer = answer_map.get(q.id, "")
-        grade = grade_answer(q.question_text, q.model_answer, user_answer)
+        grade = grade_answer(q.question_text, q.model_answer, user_answer, q.question_type.value)
         total += grade["score"]
         max_total += grade["max_score"]
         db.add(AttemptAnswer(

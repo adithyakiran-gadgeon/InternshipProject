@@ -24,6 +24,23 @@ class Settings(BaseSettings):
     # Web search (interview-question research)
     TAVILY_API_KEY: str = ""
 
+    # Vector store: "faiss" (local dev/test), "chroma" (self-hosted DB), or "s3" (Amazon S3 Vectors, prod)
+    VECTOR_STORE: str = "faiss"
+
+    # ChromaDB — embedded by default (PersistentClient at CHROMA_PATH).
+    # Set CHROMA_HOST to use a Chroma server (HttpClient) instead.
+    CHROMA_HOST: str = ""
+    CHROMA_PORT: int = 8000
+    CHROMA_PATH: str = "/app/uploads/chroma"
+    CHROMA_COLLECTION: str = "interview-vectors"
+
+    # AWS (used by S3 Vectors when VECTOR_STORE="s3"; boto3 also reads these from env)
+    AWS_ACCESS_KEY_ID: str = ""
+    AWS_SECRET_ACCESS_KEY: str = ""
+    AWS_REGION: str = "us-east-1"
+    S3_VECTORS_BUCKET: str = ""
+    S3_VECTORS_INDEX: str = "interview-vectors"
+
     # Redis (token blacklist)
     REDIS_URL: str = "redis://redis:6379/0"
 

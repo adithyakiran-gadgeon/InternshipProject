@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
-from app.api.routes import auth, interview
+from app.api.routes import auth, interview, settings as settings_routes
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +53,7 @@ app.add_middleware(
 
 app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(interview.router, prefix=settings.API_PREFIX)
+app.include_router(settings_routes.router, prefix=settings.API_PREFIX)
 
 
 @app.get("/health")

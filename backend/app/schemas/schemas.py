@@ -140,3 +140,37 @@ class ResultsResponse(BaseModel):
     max_score: float
     submitted_at: datetime
     results: List[AnswerResult]
+
+
+# ── Dashboard ─────────────────────────────────────────
+class DashboardDoc(BaseModel):
+    id: str
+    filename: str
+    doc_type: DocType
+
+
+class DashboardAttempt(BaseModel):
+    attempt_id: str
+    total_score: float
+    max_score: float
+    percentage: float
+    submitted_at: datetime
+
+
+class DashboardSession(BaseModel):
+    session_id: str
+    created_at: datetime
+    status: SessionStatus
+    doc_type: str
+    resume: Optional[DashboardDoc] = None
+    jd: Optional[DashboardDoc] = None
+    question_count: int
+    attempts: List[DashboardAttempt] = []
+    best_percentage: Optional[float] = None
+
+
+class DashboardResponse(BaseModel):
+    total_sessions: int
+    total_attempts: int
+    avg_percentage: Optional[float] = None
+    sessions: List[DashboardSession] = []

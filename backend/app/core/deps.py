@@ -3,7 +3,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from app.core.security import decode_token, is_blacklisted
 from app.core.database import SessionLocal
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories.user_repository import UserRepository
 
 bearer_scheme = HTTPBearer()
@@ -44,3 +44,9 @@ def get_current_user(
         raise credentials_exception
 
     return user
+
+
+def require_employer(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != UserRole.employer:
+        raise HTTPException(status_code=403, detail="Employer access required")
+    return current_user

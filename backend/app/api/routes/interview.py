@@ -7,9 +7,15 @@ from app.models.user import User
 from app.schemas.schemas import (
     UploadResponse, SessionStatusOut, QuestionsResponse,
     SubmitRequest, SubmitResponse, ResultsResponse, DashboardResponse,
+    JoinRequest, JoinResponse,
 )
 
 router = APIRouter(prefix="/interview", tags=["interview"])
+
+
+@router.post("/join", response_model=JoinResponse)
+def join(body: JoinRequest, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return InterviewController(db, current_user).join(body)
 
 
 @router.post("/upload", response_model=UploadResponse, status_code=201)

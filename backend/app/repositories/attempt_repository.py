@@ -29,7 +29,16 @@ class AttemptRepository:
             Attempt.user_id == user_id,
         ).first()
 
+    def get(self, attempt_id: str) -> Attempt | None:
+        return self.db.query(Attempt).filter(Attempt.id == attempt_id).first()
+
     def list_for_session(self, session_id: str) -> List[Attempt]:
         return self.db.query(Attempt).filter(
             Attempt.session_id == session_id,
         ).order_by(Attempt.submitted_at.desc()).all()
+
+    def count_for_session_user(self, session_id: str, user_id: str) -> int:
+        return self.db.query(Attempt).filter(
+            Attempt.session_id == session_id,
+            Attempt.user_id == user_id,
+        ).count()

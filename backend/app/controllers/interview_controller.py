@@ -6,16 +6,18 @@ from sqlalchemy.orm import Session
 
 from app.models.user import (
     User, Document, InterviewSession, Attempt, AttemptAnswer,
-    DocType, DocumentStatus, SessionStatus,
+    DocType, DocumentStatus, SessionStatus, SessionMode,
 )
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.question_repository import QuestionRepository
 from app.repositories.attempt_repository import AttemptRepository
+from app.repositories.participant_repository import ParticipantRepository
 from app.schemas.schemas import (
     UploadResponse, SessionStatusOut, QuestionsResponse, QuestionOut,
     SubmitRequest, SubmitResponse, ResultsResponse, AnswerResult,
     DashboardResponse, DashboardSession, DashboardAttempt, DashboardDoc,
+    JoinRequest, JoinResponse,
 )
 from app.services import document_service
 from app.services.grading_service import grade_answer
@@ -46,6 +48,37 @@ def _run_agent_task(initial_state: dict):
     run_agent(initial_state)
 
 
+def build_attempt_results(attempt) -> ResultsResponse:
+    """Build the full graded breakdown for an attempt. Shared by the candidate
+    results view and the employer review (caller does the authorization)."""
+    results_list = []
+    for ans in attempt.answers:
+        q = ans.question
+        results_list.append(AnswerResult(
+            question_id=q.id,
+            question_text=q.question_text,
+            question_type=q.question_type,
+            source=q.source,
+            difficulty=q.difficulty,
+            user_answer=ans.user_answer or "",
+            model_answer=q.model_answer or "",
+            explanation=q.explanation or "",
+            is_correct=ans.is_correct,
+            score=ans.score,
+            max_score=10.0,
+            feedback=ans.feedback or "",
+        ))
+    results_list.sort(key=lambda r: r.source.value)
+    return ResultsResponse(
+        attempt_id=attempt.id,
+        session_id=attempt.session_id,
+        total_score=attempt.total_score,
+        max_score=attempt.max_score,
+        submitted_at=attempt.submitted_at,
+        results=results_list,
+    )
+
+
 class InterviewController:
     def __init__(self, db: Session, current_user: User):
         self.db = db
@@ -54,6 +87,7 @@ class InterviewController:
         self.sessions = SessionRepository(db)
         self.questions = QuestionRepository(db)
         self.attempts = AttemptRepository(db)
+        self.participants = ParticipantRepository(db)
 
     # ── upload ────────────────────────────────────────
     async def upload(self, doc_type: str, resume_file: UploadFile, jd_file: UploadFile) -> UploadResponse:
@@ -152,7 +186,7 @@ class InterviewController:
 
     # ── status / questions ────────────────────────────
     def status(self, session_id: str) -> SessionStatusOut:
-        session = self._require_session(session_id)
+        session = self._require_access(session_id)
         return SessionStatusOut(
             session_id=session.id,
             status=session.status,
@@ -163,7 +197,7 @@ class InterviewController:
         )
 
     def questions_for(self, session_id: str) -> QuestionsResponse:
-        session = self._require_session(session_id)
+        session = self._require_access(session_id)
         questions = self.questions.list_for_session(session_id)
         return QuestionsResponse(
             session_id=session.id,
@@ -173,7 +207,12 @@ class InterviewController:
 
     # ── submit / grade ────────────────────────────────
     def submit(self, session_id: str, body: SubmitRequest) -> SubmitResponse:
-        self._require_session(session_id)
+        session = self._require_access(session_id)
+        # enforce per-candidate attempt limit (assessments default to 1)
+        if session.max_attempts is not None:
+            taken = self.attempts.count_for_session_user(session_id, self.user.id)
+            if taken >= session.max_attempts:
+                raise HTTPException(status_code=403, detail="You have used all your attempts for this test")
         questions = self.questions.map_for_session(session_id)
         if not questions:
             raise HTTPException(status_code=400, detail="No questions to grade for this session")
@@ -210,34 +249,7 @@ class InterviewController:
         attempt = self.attempts.get_for_user(attempt_id, self.user.id)
         if not attempt:
             raise HTTPException(status_code=404, detail="Attempt not found")
-
-        results_list = []
-        for ans in attempt.answers:
-            q = ans.question
-            results_list.append(AnswerResult(
-                question_id=q.id,
-                question_text=q.question_text,
-                question_type=q.question_type,
-                source=q.source,
-                difficulty=q.difficulty,
-                user_answer=ans.user_answer or "",
-                model_answer=q.model_answer or "",
-                explanation=q.explanation or "",
-                is_correct=ans.is_correct,
-                score=ans.score,
-                max_score=10.0,
-                feedback=ans.feedback or "",
-            ))
-        results_list.sort(key=lambda r: r.source.value)
-
-        return ResultsResponse(
-            attempt_id=attempt.id,
-            session_id=attempt.session_id,
-            total_score=attempt.total_score,
-            max_score=attempt.max_score,
-            submitted_at=attempt.submitted_at,
-            results=results_list,
-        )
+        return build_attempt_results(attempt)
 
     # ── dashboard ─────────────────────────────────────
     def dashboard(self) -> DashboardResponse:
@@ -272,9 +284,37 @@ class InterviewController:
             avg_percentage=avg, sessions=out,
         )
 
+    # ── candidate joins an employer assessment ────────
+    def join(self, body: JoinRequest) -> JoinResponse:
+        session = None
+        if body.token:
+            session = self.sessions.get_by_share_token(body.token)
+        elif body.code:
+            session = self.sessions.get_by_join_code(body.code.strip().upper())
+        if not session:
+            raise HTTPException(status_code=404, detail="Invalid invite link or code")
+        if session.mode != SessionMode.assessment:
+            raise HTTPException(status_code=400, detail="This session is not joinable")
+
+        self.participants.enroll(session.id, self.user.id)
+        logger.info(f"[join] candidate={self.user.id} joined session={session.id}")
+        return JoinResponse(session_id=session.id, title=session.title or "Interview", status=session.status)
+
     # ── helpers ───────────────────────────────────────
     def _require_session(self, session_id: str) -> InterviewSession:
+        """Owner-only access (used for generate on mock sessions)."""
         session = self.sessions.get_for_user(session_id, self.user.id)
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
         return session
+
+    def _require_access(self, session_id: str) -> InterviewSession:
+        """Access for taking/viewing: the owner OR an enrolled participant."""
+        session = self.sessions.get(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+        if session.user_id == self.user.id:
+            return session
+        if self.participants.is_participant(session_id, self.user.id):
+            return session
+        raise HTTPException(status_code=403, detail="You don't have access to this session")

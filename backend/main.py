@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import Base, engine
 from app.core.logging_config import configure_logging
-from app.api.routes import auth, interview, settings as settings_routes
+from app.api.routes import auth, interview, employer, settings as settings_routes
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -66,6 +66,7 @@ async def log_requests(request: Request, call_next):
 
 app.include_router(auth.router, prefix=settings.API_PREFIX)
 app.include_router(interview.router, prefix=settings.API_PREFIX)
+app.include_router(employer.router, prefix=settings.API_PREFIX)
 app.include_router(settings_routes.router, prefix=settings.API_PREFIX)
 
 

@@ -22,4 +22,7 @@ export const interviewApi = {
   results: (attemptId) => api.get(`/interview/results/${attemptId}`),
 
   dashboard: () => api.get('/interview/dashboard'),
+
+  // join an employer assessment by share token or join code
+  join: ({ code, token }) => api.post('/interview/join', { code, token }),
 }

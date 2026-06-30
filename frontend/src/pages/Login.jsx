@@ -7,6 +7,7 @@ import { Eye, EyeOff, FileText, Loader2 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { authApi } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
+import { goAfterAuth } from '../utils/auth'
 
 const schema = z.object({
   email: z.string().email('Invalid email address'),
@@ -29,8 +30,8 @@ export default function LoginPage() {
       const res = await authApi.login(data)
       const { user, access_token, refresh_token } = res.data
       login(user, access_token, refresh_token)
-      navigate('/')
       toast.success(`Welcome back, ${user?.full_name || user?.email}!`)
+      goAfterAuth(navigate, user)
     } catch (err) {
       const msg = err.response?.data?.detail || 'Invalid credentials'
       toast.error(msg)

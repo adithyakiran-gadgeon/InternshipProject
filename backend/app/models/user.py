@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Column, String, Boolean, DateTime, ForeignKey,
-    Integer, Float, Text, Enum as SAEnum
+    Integer, Float, Text, Enum as SAEnum, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
 import enum
@@ -18,6 +18,16 @@ def gen_uuid():
 
 
 # ── Enums ─────────────────────────────────────────────
+class UserRole(str, enum.Enum):
+    candidate = "candidate"
+    employer = "employer"
+
+
+class SessionMode(str, enum.Enum):
+    mock = "mock"            # candidate self-practice (own resume/JD)
+    assessment = "assessment"  # employer-created test taken by many candidates
+
+
 class DocType(str, enum.Enum):
     resume = "resume"
     jd = "jd"
@@ -64,6 +74,7 @@ class User(Base):
     email = Column(String, unique=True, nullable=False, index=True)
     full_name = Column(String, nullable=False)
     hashed_password = Column(String, nullable=False)
+    role = Column(SAEnum(UserRole), default=UserRole.candidate, nullable=False)
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -95,7 +106,9 @@ class InterviewSession(Base):
     __tablename__ = "interview_sessions"
 
     id = Column(String, primary_key=True, default=gen_uuid)
-    user_id = Column(String, ForeignKey("users.id"), nullable=False)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False)   # owner (candidate for mock, employer for assessment)
+    mode = Column(SAEnum(SessionMode), default=SessionMode.mock, nullable=False)
+    title = Column(String, default="")
     resume_doc_id = Column(String, ForeignKey("documents.id"), nullable=True)
     jd_doc_id = Column(String, ForeignKey("documents.id"), nullable=True)
     status = Column(SAEnum(SessionStatus), default=SessionStatus.uploading)
@@ -103,6 +116,10 @@ class InterviewSession(Base):
     error_detail = Column(Text, nullable=True)
     agent_retry_count = Column(Integer, default=0)
     critic_score = Column(Float, nullable=True)
+    # assessment sharing: candidates join via the URL token or the short code
+    share_token = Column(String, unique=True, nullable=True, index=True)
+    join_code = Column(String, unique=True, nullable=True, index=True)
+    max_attempts = Column(Integer, nullable=True)   # None = unlimited
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     user = relationship("User", back_populates="sessions")
@@ -110,6 +127,7 @@ class InterviewSession(Base):
     jd_doc = relationship("Document", foreign_keys=[jd_doc_id])
     questions = relationship("Question", back_populates="session", cascade="all, delete-orphan", order_by="Question.order")
     attempts = relationship("Attempt", back_populates="session", cascade="all, delete-orphan")
+    participants = relationship("SessionParticipant", back_populates="session", cascade="all, delete-orphan")
 
 
 # ── Questions ─────────────────────────────────────────
@@ -159,3 +177,17 @@ class AttemptAnswer(Base):
 
     attempt = relationship("Attempt", back_populates="answers")
     question = relationship("Question")
+
+
+# ── Enrollment: which candidates joined which assessment ──
+class SessionParticipant(Base):
+    __tablename__ = "session_participants"
+    __table_args__ = (UniqueConstraint("session_id", "candidate_id", name="uq_session_candidate"),)
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    session_id = Column(String, ForeignKey("interview_sessions.id"), nullable=False)
+    candidate_id = Column(String, ForeignKey("users.id"), nullable=False)
+    joined_at = Column(DateTime(timezone=True), default=utcnow)
+
+    session = relationship("InterviewSession", back_populates="participants")
+    candidate = relationship("User")

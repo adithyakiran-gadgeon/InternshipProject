@@ -3,10 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Eye, EyeOff, FileText, Loader2 } from 'lucide-react'
+import { Eye, EyeOff, BrainCircuit, Loader2, User, Briefcase } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { authApi } from '../api/auth'
 import { useAuthStore } from '../store/authStore'
+import { goAfterAuth } from '../utils/auth'
 
 const schema = z.object({
   full_name: z.string().min(2, 'Full name must be at least 2 characters'),
@@ -22,10 +23,16 @@ const schema = z.object({
   path: ['confirm_password'],
 })
 
+const ROLES = [
+  { value: 'candidate', label: 'Candidate', icon: User, hint: 'Practice & take interviews' },
+  { value: 'employer',  label: 'Employer',  icon: Briefcase, hint: 'Create & review tests' },
+]
+
 export default function RegisterPage() {
   const navigate = useNavigate()
   const loginStore = useAuthStore((s) => s.login)
   const [showPw, setShowPw] = useState(false)
+  const [role, setRole] = useState('candidate')
 
   const {
     register,
@@ -35,11 +42,11 @@ export default function RegisterPage() {
 
   const onSubmit = async ({ confirm_password, ...data }) => {
     try {
-      const res = await authApi.register(data)
+      const res = await authApi.register({ ...data, role })
       const { user, access_token, refresh_token } = res.data
       loginStore(user, access_token, refresh_token)
       toast.success('Account created! Welcome to InterviewPrep.')
-      navigate('/')
+      goAfterAuth(navigate, user)
     } catch (err) {
       const detail = err.response?.data?.detail
       toast.error(typeof detail === 'string' ? detail : 'Registration failed')
@@ -51,9 +58,9 @@ export default function RegisterPage() {
       <div className="w-full max-w-sm">
         <div className="flex items-center gap-2 mb-8">
           <div className="w-8 h-8 rounded-lg bg-brand-600 flex items-center justify-center">
-            <FileText className="w-4 h-4 text-white" />
+            <BrainCircuit className="w-4 h-4 text-white" />
           </div>
-          <span className="font-semibold text-gray-900">DocQA</span>
+          <span className="font-semibold text-gray-900">InterviewPrep</span>
         </div>
 
         <div className="card p-8">
@@ -66,6 +73,30 @@ export default function RegisterPage() {
           </p>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <div>
+              <label className="label">I am a…</label>
+              <div className="grid grid-cols-2 gap-2 mt-1">
+                {ROLES.map((r) => {
+                  const Icon = r.icon
+                  const active = role === r.value
+                  return (
+                    <button
+                      key={r.value}
+                      type="button"
+                      onClick={() => setRole(r.value)}
+                      className={`flex flex-col items-start gap-1 p-3 rounded-lg border text-left transition-colors ${
+                        active ? 'bg-brand-50 border-brand-300' : 'bg-white border-gray-200 hover:border-brand-300'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${active ? 'text-brand-600' : 'text-gray-400'}`} />
+                      <span className="text-sm font-medium text-gray-800">{r.label}</span>
+                      <span className="text-[11px] text-gray-400">{r.hint}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             <div>
               <label className="label">Full name</label>
               <input {...register('full_name')} className="input" placeholder="Ada Lovelace" />

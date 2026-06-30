@@ -68,9 +68,23 @@ export default function Navbar() {
         </button>
 
         <div className="flex items-center gap-3">
-          <button onClick={() => navigate('/dashboard')} className="btn-ghost text-xs hidden sm:inline-flex">
-            Dashboard
-          </button>
+          {user?.role === 'employer' ? (
+            <button onClick={() => navigate('/employer')} className="btn-ghost text-xs hidden sm:inline-flex">
+              My tests
+            </button>
+          ) : (
+            <>
+              <button onClick={() => navigate('/')} className="btn-ghost text-xs hidden sm:inline-flex">
+                Practice
+              </button>
+              <button onClick={() => navigate('/join')} className="btn-ghost text-xs hidden sm:inline-flex">
+                Take a test
+              </button>
+              <button onClick={() => navigate('/dashboard')} className="btn-ghost text-xs hidden sm:inline-flex">
+                Dashboard
+              </button>
+            </>
+          )}
           {vectorStore && (
             <button
               onClick={toggleStore}

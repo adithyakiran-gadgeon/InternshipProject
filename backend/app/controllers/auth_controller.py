@@ -33,9 +33,10 @@ class AuthController:
             email=body.email,
             full_name=body.full_name,
             hashed_password=hash_password(body.password),
+            role=body.role,
         )
         self.users.add(user)
-        logger.info(f"[auth] registered user {user.id} ({user.email})")
+        logger.info(f"[auth] registered {user.role.value} {user.id} ({user.email})")
         return self._auth_response(user)
 
     def login(self, body: LoginRequest) -> AuthResponse:

@@ -3,7 +3,7 @@ from typing import Optional, List
 from datetime import datetime
 from app.models.user import (
     DocType, DocumentStatus, SessionStatus,
-    QuestionType, QuestionSource, Difficulty,
+    QuestionType, QuestionSource, Difficulty, UserRole,
 )
 
 
@@ -12,6 +12,7 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str
     password: str
+    role: UserRole = UserRole.candidate
 
     @field_validator("password")
     @classmethod
@@ -47,6 +48,7 @@ class UserOut(BaseModel):
     id: str
     email: str
     full_name: str
+    role: UserRole
     is_active: bool
     created_at: datetime
 
@@ -174,3 +176,55 @@ class DashboardResponse(BaseModel):
     total_attempts: int
     avg_percentage: Optional[float] = None
     sessions: List[DashboardSession] = []
+
+
+# ── Employer (assessments) ────────────────────────────
+class CreateTestResponse(BaseModel):
+    session_id: str
+    title: str
+    status: SessionStatus
+    share_token: str
+    join_code: str
+    share_path: str          # e.g. /join/<share_token>
+
+
+class EmployerTestSummary(BaseModel):
+    session_id: str
+    title: str
+    status: SessionStatus
+    created_at: datetime
+    join_code: str
+    share_token: str
+    question_count: int
+    participant_count: int
+    attempt_count: int
+    avg_percentage: Optional[float] = None
+
+
+class CandidateResult(BaseModel):
+    candidate_id: str
+    full_name: str
+    email: str
+    attempts: List[DashboardAttempt] = []
+    best_percentage: Optional[float] = None
+
+
+class TestResultsResponse(BaseModel):
+    session_id: str
+    title: str
+    question_count: int
+    total_participants: int
+    total_attempts: int
+    candidates: List[CandidateResult] = []
+
+
+# ── Candidate join ────────────────────────────────────
+class JoinRequest(BaseModel):
+    code: Optional[str] = None      # join_code
+    token: Optional[str] = None     # share_token (from URL)
+
+
+class JoinResponse(BaseModel):
+    session_id: str
+    title: str
+    status: SessionStatus

@@ -14,6 +14,11 @@ export default function JoinPage() {
   const [busy, setBusy] = useState(false)
   const triedToken = useRef(false)
 
+  // set when the backend reports this test requires profile fields we haven't sent yet
+  const [requiredFields, setRequiredFields] = useState(null)
+  const [pendingPayload, setPendingPayload] = useState(null)
+  const [profile, setProfile] = useState({ age: '', dob: '', education: '' })
+
   const doJoin = async (payload) => {
     setBusy(true)
     try {
@@ -21,9 +26,25 @@ export default function JoinPage() {
       toast.success(`Joined: ${res.data.title}`)
       navigate(`/interview/${res.data.session_id}`)
     } catch (err) {
+      const missing = err.response?.status === 422 && err.response?.data?.detail?.required_fields
+      if (missing) {
+        setPendingPayload(payload)
+        setRequiredFields(missing)
+        setBusy(false)
+        return
+      }
       toast.error(err.response?.data?.detail || 'Could not join — check your code or link')
       setBusy(false)
     }
+  }
+
+  const submitProfile = () => {
+    doJoin({
+      ...pendingPayload,
+      age: requiredFields.includes('age') && profile.age ? Number(profile.age) : undefined,
+      dob: requiredFields.includes('dob') && profile.dob ? profile.dob : undefined,
+      education: requiredFields.includes('education') && profile.education ? profile.education : undefined,
+    })
   }
 
   // Auto-join when arriving via a share link
@@ -39,6 +60,54 @@ export default function JoinPage() {
     }
     doJoin({ token })
   }, [token, isAuthenticated]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // This employer requires some profile info before letting the candidate in
+  if (requiredFields) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Navbar />
+        <main className="pt-14 max-w-sm mx-auto px-4 py-16">
+          <div className="card p-8 space-y-4">
+            <div className="text-center">
+              <h1 className="text-lg font-bold text-gray-900">A few more details</h1>
+              <p className="text-xs text-gray-500 mt-1">This test requires some information before you begin.</p>
+            </div>
+            {requiredFields.includes('age') && (
+              <div>
+                <label className="label">Age</label>
+                <input
+                  type="number" min={1} className="input" value={profile.age}
+                  onChange={(e) => setProfile((p) => ({ ...p, age: e.target.value }))}
+                />
+              </div>
+            )}
+            {requiredFields.includes('dob') && (
+              <div>
+                <label className="label">Date of birth</label>
+                <input
+                  type="date" className="input" value={profile.dob}
+                  onChange={(e) => setProfile((p) => ({ ...p, dob: e.target.value }))}
+                />
+              </div>
+            )}
+            {requiredFields.includes('education') && (
+              <div>
+                <label className="label">Education / studies</label>
+                <input
+                  type="text" className="input" placeholder="e.g. B.Tech Computer Science" value={profile.education}
+                  onChange={(e) => setProfile((p) => ({ ...p, education: e.target.value }))}
+                />
+              </div>
+            )}
+            <button onClick={submitProfile} disabled={busy} className="btn-primary w-full justify-center py-2.5">
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+              {busy ? 'Joining…' : 'Continue'}
+            </button>
+          </div>
+        </main>
+      </div>
+    )
+  }
 
   // Share-link path shows a spinner while auto-joining
   if (token) {

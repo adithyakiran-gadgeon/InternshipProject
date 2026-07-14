@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, UploadFile, File, Form, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db, get_current_user
+from app.core.redis_utils import rate_limit_by_user
 from app.controllers.interview_controller import InterviewController
 from app.models.user import User
 from app.schemas.schemas import (
@@ -34,15 +35,17 @@ def dashboard(db: Session = Depends(get_db), current_user: User = Depends(get_cu
     return InterviewController(db, current_user).dashboard()
 
 
-@router.post("/generate/{session_id}", response_model=SessionStatusOut)
+@router.post("/generate/{session_id}", response_model=SessionStatusOut,
+             dependencies=[Depends(rate_limit_by_user("generate", limit=5, window_seconds=3600))])
 def generate(
     session_id: str,
     background_tasks: BackgroundTasks,
     count: int = 9,
+    time_limit_minutes: int | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return InterviewController(db, current_user).generate(session_id, background_tasks, count)
+    return InterviewController(db, current_user).generate(session_id, background_tasks, count, time_limit_minutes)
 
 
 @router.get("/status/{session_id}", response_model=SessionStatusOut)

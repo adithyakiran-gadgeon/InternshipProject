@@ -42,4 +42,5 @@ def analyzer_node(state: dict) -> dict:
     }
     logger.info(f"[analyzer] role={extracted['role']} level={extracted['level']} "
                 f"skills={len(extracted['skills'])} gaps={len(extracted['gaps'])}")
+    logger.debug(f"[analyzer] full extracted_info={extracted}")
     return {"extracted_info": extracted}

@@ -50,6 +50,7 @@ def deduplicator_node(state: dict) -> dict:
         seen.add(key)
         unique.append(q)
 
+    logger.debug(f"[dedup] {len(all_q)} → {len(unique)} after exact-text dedup")
     deduped = _semantic_dedupe(unique)
     for i, q in enumerate(deduped):
         q["order"] = i + 1

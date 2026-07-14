@@ -18,9 +18,9 @@ def web_node(state: dict) -> dict:
     role = info.get("role", "the role")
     skills = info.get("skills", [])
 
-    results = web_search.invoke({
-        "query": f"common {role} interview questions {', '.join(skills[:4])}",
-    })
+    search_query = f"common {role} interview questions {', '.join(skills[:4])}"
+    logger.debug(f"[web_node] query={search_query!r}")
+    results = web_search.invoke({"query": search_query})
 
     if results:
         snippets = "\n\n".join(f"{r['title']}: {r['content']}" for r in results)[:6000]
@@ -40,4 +40,5 @@ def web_node(state: dict) -> dict:
         q["source"] = "web"
         q["question_type"] = "web_researched"
     logger.info(f"[web_node] {len(questions)} questions (web_results={len(results)})")
+    logger.debug(f"[web_node] result_titles={[r.get('title') for r in results]}")
     return {"web_questions": questions}

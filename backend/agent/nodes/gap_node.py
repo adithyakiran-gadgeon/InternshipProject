@@ -20,6 +20,7 @@ def gap_node(state: dict) -> dict:
         return {"gap_questions": []}
 
     role = info.get("role", "the role")
+    logger.debug(f"[gap_node] gaps={gaps}")
     instruction = (
         f"The candidate is applying for a {role} role but has these skill GAPS relative to "
         f"the job description: {', '.join(gaps)}. Create probing interview questions that target "

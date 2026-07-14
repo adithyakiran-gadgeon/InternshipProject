@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.user import (
     User, Document, InterviewSession, Attempt, AttemptAnswer,
-    DocType, DocumentStatus, SessionStatus, SessionMode,
+    DocType, DocumentStatus, SessionStatus, SessionMode, utcnow,
 )
 from app.repositories.document_repository import DocumentRepository
 from app.repositories.session_repository import SessionRepository
@@ -19,12 +19,14 @@ from app.schemas.schemas import (
     DashboardResponse, DashboardSession, DashboardAttempt, DashboardDoc,
     JoinRequest, JoinResponse,
 )
+from app.core.redis_utils import redis_lock
 from app.services import document_service
 from app.services.grading_service import grade_answer
 
 logger = logging.getLogger(__name__)
 
 MAX_SIZE = 20 * 1024 * 1024  # 20 MB
+LATE_GRACE_SECONDS = 30   # tolerance for network/submit latency before flagging an attempt late
 EXT_BY_SUFFIX = {
     ".pdf": "application/pdf",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -126,6 +128,12 @@ class InterviewController:
         if len(file_bytes) > MAX_SIZE:
             raise HTTPException(status_code=400, detail="File exceeds 20MB limit")
 
+        content_hash = document_service.hash_bytes(file_bytes)
+        existing = self.docs.find_ready_by_hash(self.user.id, doc_type, content_hash)
+        if existing:
+            logger.info(f"[upload] reusing document {existing.id} for duplicate {doc_type.value} content")
+            return existing
+
         file_path, ext, parsed_text = document_service.save_and_parse(file_bytes, content_type)
         doc = self.docs.add(Document(
             user_id=self.user.id,
@@ -133,6 +141,7 @@ class InterviewController:
             filename=file.filename or f"{doc_type.value}.{ext}",
             file_path=file_path,
             parsed_text=parsed_text,
+            content_hash=content_hash,
             status=DocumentStatus.processing,
         ))
         try:
@@ -144,7 +153,8 @@ class InterviewController:
         return self.docs.save(doc)
 
     # ── generate (fires the agent) ────────────────────
-    def generate(self, session_id: str, background_tasks: BackgroundTasks, count: int) -> SessionStatusOut:
+    def generate(self, session_id: str, background_tasks: BackgroundTasks, count: int,
+                 time_limit_minutes: int | None = None) -> SessionStatusOut:
         session = self._require_session(session_id)
 
         doc_ids, parts = [], []
@@ -166,6 +176,8 @@ class InterviewController:
         session.status = SessionStatus.analyzing
         session.progress_message = "Starting analysis..."
         session.error_detail = None
+        if time_limit_minutes is not None:
+            session.time_limit_minutes = time_limit_minutes
         self.sessions.save(session)
 
         logger.info(f"[generate] session={session.id} doc_type={doc_type} docs={len(doc_ids)} count={count}")
@@ -199,15 +211,37 @@ class InterviewController:
     def questions_for(self, session_id: str) -> QuestionsResponse:
         session = self._require_access(session_id)
         questions = self.questions.list_for_session(session_id)
+
+        remaining_seconds = None
+        if session.status == SessionStatus.ready and questions:
+            started_at = self._start_timer_if_needed(session)
+            if session.time_limit_minutes is not None and started_at is not None:
+                elapsed = (utcnow() - started_at).total_seconds()
+                remaining_seconds = max(0, int(session.time_limit_minutes * 60 - elapsed))
+
         return QuestionsResponse(
             session_id=session.id,
             status=session.status,
             questions=[QuestionOut.model_validate(q) for q in questions],
+            time_limit_minutes=session.time_limit_minutes,
+            remaining_seconds=remaining_seconds,
         )
 
     # ── submit / grade ────────────────────────────────
     def submit(self, session_id: str, body: SubmitRequest) -> SubmitResponse:
         session = self._require_access(session_id)
+
+        # the attempt-count check and the attempt creation below aren't atomic on
+        # their own — two simultaneous submits (e.g. two open tabs) could both read
+        # "0 attempts used" before either commits, both pass, and both get persisted.
+        # A short-lived lock per (session, user) serializes submits for this candidate
+        # so at most one can proceed through the check-then-act at a time.
+        with redis_lock(f"submit:{session_id}:{self.user.id}") as acquired:
+            if not acquired:
+                raise HTTPException(status_code=409, detail="A submission is already in progress for this test.")
+            return self._submit_locked(session, session_id, body)
+
+    def _submit_locked(self, session: InterviewSession, session_id: str, body: SubmitRequest) -> SubmitResponse:
         # enforce per-candidate attempt limit (assessments default to 1)
         if session.max_attempts is not None:
             taken = self.attempts.count_for_session_user(session_id, self.user.id)
@@ -220,6 +254,7 @@ class InterviewController:
         answer_map = {a.question_id: a.user_answer for a in body.answers}
         attempt = self.attempts.create(Attempt(
             session_id=session_id, user_id=self.user.id, total_score=0.0, max_score=0.0,
+            is_late=self._is_late(session),
         ))
 
         total, max_total = 0.0, 0.0
@@ -263,7 +298,7 @@ class InterviewController:
                 pct = round(100 * a.total_score / a.max_score, 1) if a.max_score else 0.0
                 att_out.append(DashboardAttempt(
                     attempt_id=a.id, total_score=a.total_score, max_score=a.max_score,
-                    percentage=pct, submitted_at=a.submitted_at,
+                    percentage=pct, submitted_at=a.submitted_at, is_late=a.is_late,
                 ))
                 all_pcts.append(pct)
                 best = pct if best is None else max(best, pct)
@@ -296,9 +331,59 @@ class InterviewController:
         if session.mode != SessionMode.assessment:
             raise HTTPException(status_code=400, detail="This session is not joinable")
 
-        self.participants.enroll(session.id, self.user.id)
+        if session.allowed_emails:
+            allowed = set(session.allowed_emails.split(","))
+            if self.user.email.lower() not in allowed:
+                raise HTTPException(status_code=403,
+                                     detail="This test is invite-only and your email isn't on the candidate list.")
+
+        # only first-time joiners are asked for required profile fields — an
+        # already-enrolled candidate rejoining (e.g. via the same share link) skips this
+        existing = self.participants.get_for_session_candidate(session.id, self.user.id)
+        if existing is None:
+            required = [f for f in (session.required_profile_fields or "").split(",") if f]
+            provided = {"age": body.age, "dob": body.dob, "education": body.education}
+            missing = [f for f in required if not provided.get(f)]
+            if missing:
+                raise HTTPException(status_code=422, detail={"required_fields": missing})
+            self.participants.enroll(session.id, self.user.id,
+                                      age=body.age, dob=body.dob, education=body.education)
+
         logger.info(f"[join] candidate={self.user.id} joined session={session.id}")
         return JoinResponse(session_id=session.id, title=session.title or "Interview", status=session.status)
+
+    # ── timing helpers ────────────────────────────────
+    def _start_timer_if_needed(self, session: InterviewSession):
+        """Lazily anchor the exam countdown to the moment this user first views
+        questions. Mock sessions anchor on the session itself (single taker);
+        assessment sessions anchor per-candidate on SessionParticipant, since
+        many candidates share one session starting at different times."""
+        if session.mode == SessionMode.mock:
+            if session.started_at is None:
+                session.started_at = utcnow()
+                self.sessions.save(session)
+            return session.started_at
+
+        participant = self.participants.get_for_session_candidate(session.id, self.user.id)
+        if participant is None:
+            return None
+        if participant.started_at is None:
+            participant.started_at = utcnow()
+            self.participants.save(participant)
+        return participant.started_at
+
+    def _is_late(self, session: InterviewSession) -> bool:
+        if session.time_limit_minutes is None:
+            return False
+        if session.mode == SessionMode.mock:
+            started_at = session.started_at
+        else:
+            participant = self.participants.get_for_session_candidate(session.id, self.user.id)
+            started_at = participant.started_at if participant else None
+        if started_at is None:
+            return False
+        elapsed = (utcnow() - started_at).total_seconds()
+        return elapsed > (session.time_limit_minutes * 60 + LATE_GRACE_SECONDS)
 
     # ── helpers ───────────────────────────────────────
     def _require_session(self, session_id: str) -> InterviewSession:

@@ -32,6 +32,7 @@ def critic_node(state: dict) -> dict:
         f"Key skills: {', '.join(info.get('skills', [])) or 'n/a'}.\n\n"
         f"Proposed questions ({len(questions)}):\n{listing}\n\nScore this set now."
     )
+    logger.debug(f"[critic] scoring listing:\n{listing}")
 
     try:
         res = groq_json(_SYSTEM, user, temperature=0.2)

@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { Loader2, ChevronLeft, ChevronRight, Send, AlertTriangle } from 'lucide-react'
+import { Loader2, ChevronLeft, ChevronRight, Send, AlertTriangle, Timer } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../components/layout/Navbar'
 import ProgressBar from '../components/ProgressBar'
@@ -9,6 +9,12 @@ import { interviewApi } from '../api/interview'
 import { useInterviewStore } from '../store/interviewStore'
 
 const STATUS_PCT = { uploading: 10, analyzing: 35, generating: 70, ready: 100, error: 100 }
+
+function formatClock(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60)
+  const s = totalSeconds % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
 
 export default function InterviewPage() {
   const { sessionId } = useParams()
@@ -23,7 +29,10 @@ export default function InterviewPage() {
   const [statusKey, setStatusKey] = useState('analyzing')
   const [errorMsg, setErrorMsg] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [remainingSeconds, setRemainingSeconds] = useState(null)
   const pollRef = useRef(null)
+  const timerRef = useRef(null)
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     let cancelled = false
@@ -45,6 +54,7 @@ export default function InterviewPage() {
             return
           }
           setQuestions(qs.data.questions)
+          if (qs.data.time_limit_minutes != null) setRemainingSeconds(qs.data.remaining_seconds)
           setPhase('taking')
         } else if (data.status === 'error') {
           clearInterval(pollRef.current)
@@ -65,17 +75,35 @@ export default function InterviewPage() {
     return () => { cancelled = true; clearInterval(pollRef.current) }
   }, [sessionId, setQuestions])
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (auto = false) => {
+    if (submittingRef.current) return
+    submittingRef.current = true
     setSubmitting(true)
     try {
       const payload = useInterviewStore.getState().answersPayload()
       const { data } = await interviewApi.submit(sessionId, payload)
+      if (auto) toast('Time\'s up — your answers were submitted automatically.')
       navigate(`/results/${data.attempt_id}`)
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Submission failed')
+      submittingRef.current = false
       setSubmitting(false)
     }
   }
+
+  // countdown ticks locally once the exam starts; server independently
+  // enforces the deadline on submit, so this is a display/UX convenience
+  useEffect(() => {
+    if (phase !== 'taking' || remainingSeconds == null) return
+    if (remainingSeconds <= 0) {
+      handleSubmit(true)
+      return
+    }
+    timerRef.current = setInterval(() => {
+      setRemainingSeconds((s) => (s == null ? s : Math.max(0, s - 1)))
+    }, 1000)
+    return () => clearInterval(timerRef.current)
+  }, [phase, remainingSeconds <= 0]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── loading / generating ──
   if (phase === 'loading') {
@@ -123,6 +151,14 @@ export default function InterviewPage() {
     <div className="min-h-screen bg-gray-50">
       <Navbar />
       <main className="pt-14 max-w-2xl mx-auto px-4 py-8 space-y-5">
+        {remainingSeconds != null && (
+          <div className={`flex items-center justify-center gap-1.5 text-sm font-semibold py-1.5 rounded-lg ${
+            remainingSeconds <= 60 ? 'bg-red-50 text-red-600' : 'bg-brand-50 text-brand-700'
+          }`}>
+            <Timer className="w-4 h-4" /> {formatClock(remainingSeconds)} remaining
+          </div>
+        )}
+
         <div>
           <div className="flex items-center justify-between mb-2">
             <p className="text-sm font-medium text-gray-600">
@@ -145,7 +181,7 @@ export default function InterviewPage() {
           </button>
 
           {isLast ? (
-            <button onClick={handleSubmit} disabled={submitting} className="btn-primary">
+            <button onClick={() => handleSubmit(false)} disabled={submitting} className="btn-primary">
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
               Submit answers
             </button>

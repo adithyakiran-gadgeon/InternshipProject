@@ -1,9 +1,15 @@
 import { useEffect, useState, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Briefcase, FileText, Loader2, Plus, Copy, Check, Users, ClipboardList } from 'lucide-react'
+import { Briefcase, FileText, Loader2, Plus, Copy, Check, Users, ClipboardList, Timer } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../components/layout/Navbar'
 import { employerApi } from '../api/employer'
+
+const PROFILE_FIELDS = [
+  { key: 'age', label: 'Age' },
+  { key: 'dob', label: 'Date of birth' },
+  { key: 'education', label: 'Education / studies' },
+]
 
 const STATUS_BADGE = {
   ready: 'bg-green-50 text-green-700',
@@ -40,7 +46,15 @@ export default function EmployerDashboard() {
   const [title, setTitle] = useState('')
   const [jd, setJd] = useState(null)
   const [count, setCount] = useState(9)
+  const [timeLimit, setTimeLimit] = useState('')
+  const [requiredFields, setRequiredFields] = useState([])
+  const [maxAttempts, setMaxAttempts] = useState(1)
+  const [unlimitedAttempts, setUnlimitedAttempts] = useState(false)
+  const [allowedEmails, setAllowedEmails] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const toggleField = (key) =>
+    setRequiredFields((prev) => prev.includes(key) ? prev.filter((f) => f !== key) : [...prev, key])
 
   const load = useCallback(() => {
     employerApi.listTests().then((r) => setTests(r.data)).catch(() => {}).finally(() => setLoading(false))
@@ -63,9 +77,13 @@ export default function EmployerDashboard() {
       fd.append('title', title || jd.name)
       fd.append('count', count)
       fd.append('jd_file', jd)
+      if (timeLimit) fd.append('time_limit_minutes', timeLimit)
+      if (requiredFields.length) fd.append('required_fields', requiredFields.join(','))
+      if (!unlimitedAttempts) fd.append('max_attempts', maxAttempts)
+      if (allowedEmails.trim()) fd.append('allowed_emails', allowedEmails)
       await employerApi.createTest(fd)
       toast.success('Test created — generating questions…')
-      setTitle(''); setJd(null)
+      setTitle(''); setJd(null); setTimeLimit(''); setRequiredFields([]); setMaxAttempts(1); setUnlimitedAttempts(false); setAllowedEmails('')
       load()
     } catch (err) {
       toast.error(err.response?.data?.detail || 'Could not create test')
@@ -103,10 +121,59 @@ export default function EmployerDashboard() {
               <input type="file" accept=".pdf,.docx,.txt" className="hidden" onChange={(e) => setJd(e.target.files?.[0] || null)} />
             </label>
           </div>
-          <div>
-            <label className="label">Number of questions</label>
-            <input type="number" min={3} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} className="input w-32" />
+          <div className="flex gap-4">
+            <div>
+              <label className="label">Number of questions</label>
+              <input type="number" min={3} max={20} value={count} onChange={(e) => setCount(Number(e.target.value))} className="input w-32" />
+            </div>
+            <div>
+              <label className="label">Time limit (minutes, optional)</label>
+              <input
+                type="number" min={1} max={180} value={timeLimit}
+                onChange={(e) => setTimeLimit(e.target.value)}
+                placeholder="Untimed"
+                className="input w-32"
+              />
+            </div>
           </div>
+
+          <div>
+            <label className="label">Max attempts per candidate</label>
+            <div className="flex items-center gap-3">
+              <input
+                type="number" min={1} value={maxAttempts} disabled={unlimitedAttempts}
+                onChange={(e) => setMaxAttempts(Number(e.target.value))}
+                className="input w-24 disabled:opacity-50"
+              />
+              <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+                <input type="checkbox" checked={unlimitedAttempts} onChange={(e) => setUnlimitedAttempts(e.target.checked)} />
+                Unlimited
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <label className="label">Collect from candidates (optional)</label>
+            <div className="flex flex-wrap gap-3 mt-1">
+              {PROFILE_FIELDS.map((f) => (
+                <label key={f.key} className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer">
+                  <input type="checkbox" checked={requiredFields.includes(f.key)} onChange={() => toggleField(f.key)} />
+                  {f.label}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="label">Restrict to specific candidate emails (optional)</label>
+            <textarea
+              value={allowedEmails}
+              onChange={(e) => setAllowedEmails(e.target.value)}
+              className="input w-full h-20 resize-none"
+              placeholder={'One email per line or comma-separated.\nLeave blank to let anyone with the link/code join.'}
+            />
+          </div>
+
           <button onClick={createTest} disabled={busy} className="btn-primary w-full justify-center py-2.5">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
             {busy ? 'Creating…' : 'Create test'}
@@ -131,6 +198,13 @@ export default function EmployerDashboard() {
                         <span className={`badge ${STATUS_BADGE[t.status] || 'bg-gray-100 text-gray-600'}`}>{t.status}</span>
                         <span className="text-xs text-gray-400 inline-flex items-center gap-1"><ClipboardList className="w-3 h-3" />{t.question_count}q</span>
                         <span className="text-xs text-gray-400 inline-flex items-center gap-1"><Users className="w-3 h-3" />{t.participant_count} joined · {t.attempt_count} attempts</span>
+                        {t.time_limit_minutes != null && (
+                          <span className="text-xs text-gray-400 inline-flex items-center gap-1"><Timer className="w-3 h-3" />{t.time_limit_minutes} min</span>
+                        )}
+                        <span className="text-xs text-gray-400">{t.max_attempts != null ? `${t.max_attempts} attempt(s) max` : 'unlimited attempts'}</span>
+                        {t.allowed_email_count != null && (
+                          <span className="text-xs text-amber-600">invite-only · {t.allowed_email_count} email(s)</span>
+                        )}
                       </div>
                       {t.status === 'ready' && <ShareRow test={t} />}
                     </div>

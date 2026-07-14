@@ -37,6 +37,18 @@ def _pct(a) -> float:
     return round(100 * a.total_score / a.max_score, 1) if a.max_score else 0.0
 
 
+def _normalize_emails(raw: str) -> str | None:
+    """Parse a comma/newline-separated textarea of candidate emails into a
+    deduped, lowercased, comma-joined string for storage. None if empty."""
+    seen, ordered = set(), []
+    for chunk in raw.replace("\n", ",").split(","):
+        email = chunk.strip().lower()
+        if email and email not in seen:
+            seen.add(email)
+            ordered.append(email)
+    return ",".join(ordered) if ordered else None
+
+
 class EmployerController:
     def __init__(self, db: Session, current_user: User):
         self.db = db
@@ -49,25 +61,35 @@ class EmployerController:
 
     # ── create a test from a JD ───────────────────────
     async def create_test(self, jd_file: UploadFile, title: str, count: int,
-                          background_tasks: BackgroundTasks) -> CreateTestResponse:
+                          background_tasks: BackgroundTasks,
+                          time_limit_minutes: int | None = None,
+                          required_fields: str = "",
+                          max_attempts: int | None = 1,
+                          allowed_emails: str = "") -> CreateTestResponse:
         content_type = _resolve_content_type(jd_file)
         file_bytes = await jd_file.read()
         if len(file_bytes) > MAX_SIZE:
             raise HTTPException(status_code=400, detail="File exceeds 20MB limit")
 
-        file_path, ext, parsed_text = document_service.save_and_parse(file_bytes, content_type)
-        doc = self.docs.add(Document(
-            user_id=self.user.id, doc_type=DocType.jd,
-            filename=jd_file.filename or f"jd.{ext}", file_path=file_path,
-            parsed_text=parsed_text, status=DocumentStatus.processing,
-        ))
-        try:
-            doc.chunk_count = document_service.index_document(doc.id, self.user.id, parsed_text)
-            doc.status = DocumentStatus.ready
-        except Exception as exc:
-            logger.error(f"[employer] indexing failed for {doc.id}: {exc}", exc_info=True)
-            doc.status = DocumentStatus.failed
-        self.docs.save(doc)
+        content_hash = document_service.hash_bytes(file_bytes)
+        doc = self.docs.find_ready_by_hash(self.user.id, DocType.jd, content_hash)
+        if doc:
+            logger.info(f"[employer] reusing document {doc.id} for duplicate JD content")
+            parsed_text = doc.parsed_text
+        else:
+            file_path, ext, parsed_text = document_service.save_and_parse(file_bytes, content_type)
+            doc = self.docs.add(Document(
+                user_id=self.user.id, doc_type=DocType.jd,
+                filename=jd_file.filename or f"jd.{ext}", file_path=file_path,
+                parsed_text=parsed_text, content_hash=content_hash, status=DocumentStatus.processing,
+            ))
+            try:
+                doc.chunk_count = document_service.index_document(doc.id, self.user.id, parsed_text)
+                doc.status = DocumentStatus.ready
+            except Exception as exc:
+                logger.error(f"[employer] indexing failed for {doc.id}: {exc}", exc_info=True)
+                doc.status = DocumentStatus.failed
+            self.docs.save(doc)
 
         # unique join code
         code = _gen_join_code()
@@ -85,7 +107,10 @@ class EmployerController:
             progress_message="Starting analysis...",
             share_token=uuid.uuid4().hex,
             join_code=code,
-            max_attempts=1,   # assessments default to a single attempt
+            max_attempts=max_attempts,   # None = unlimited
+            time_limit_minutes=time_limit_minutes,
+            required_profile_fields=required_fields or None,
+            allowed_emails=_normalize_emails(allowed_emails),
         ))
 
         logger.info(f"[employer] test created session={session.id} by {self.user.id} code={code}")
@@ -118,6 +143,9 @@ class EmployerController:
                 participant_count=self.participants.count_for_session(s.id),
                 attempt_count=len(attempts),
                 avg_percentage=round(sum(pcts) / len(pcts), 1) if pcts else None,
+                time_limit_minutes=s.time_limit_minutes,
+                max_attempts=s.max_attempts,
+                allowed_email_count=len(s.allowed_emails.split(",")) if s.allowed_emails else None,
             ))
         return out
 
@@ -131,7 +159,7 @@ class EmployerController:
 
         candidates, seen = [], set()
         for p in self.participants.list_for_session(session_id):
-            candidates.append(self._candidate_result(p.candidate, by_candidate.get(p.candidate_id, [])))
+            candidates.append(self._candidate_result(p.candidate, by_candidate.get(p.candidate_id, []), p))
             seen.add(p.candidate_id)
         # safety: any attempter not in participants
         for uid, att_list in by_candidate.items():
@@ -158,15 +186,18 @@ class EmployerController:
         return build_attempt_results(attempt)
 
     # ── helpers ───────────────────────────────────────
-    def _candidate_result(self, candidate: User, attempts: list) -> CandidateResult:
+    def _candidate_result(self, candidate: User, attempts: list, participant=None) -> CandidateResult:
         att_out = [DashboardAttempt(
             attempt_id=a.id, total_score=a.total_score, max_score=a.max_score,
-            percentage=_pct(a), submitted_at=a.submitted_at,
+            percentage=_pct(a), submitted_at=a.submitted_at, is_late=a.is_late,
         ) for a in attempts]
         best = max((a.percentage for a in att_out), default=None)
         return CandidateResult(
             candidate_id=candidate.id, full_name=candidate.full_name, email=candidate.email,
             attempts=att_out, best_percentage=best,
+            age=participant.age if participant else None,
+            dob=participant.dob if participant else None,
+            education=participant.education if participant else None,
         )
 
     def _require_owned(self, session_id: str) -> InterviewSession:

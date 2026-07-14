@@ -55,6 +55,15 @@ export default function EmployerTestResults() {
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-gray-900 truncate">{c.full_name}</p>
                         <p className="text-xs text-gray-400 truncate">{c.email}</p>
+                        {(c.age != null || c.dob || c.education) && (
+                          <p className="text-[11px] text-gray-400 mt-0.5">
+                            {[
+                              c.age != null && `Age ${c.age}`,
+                              c.dob && new Date(c.dob).toLocaleDateString(),
+                              c.education,
+                            ].filter(Boolean).join(' · ')}
+                          </p>
+                        )}
                       </div>
                       <div className="text-right shrink-0">
                         <div className={`text-xl font-bold ${pctColor(c.best_percentage)}`}>
@@ -71,7 +80,10 @@ export default function EmployerTestResults() {
                             onClick={() => navigate(`/employer/attempts/${a.attempt_id}`)}
                             className="w-full flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-gray-50"
                           >
-                            <span className="text-gray-500">{new Date(a.submitted_at).toLocaleString()}</span>
+                            <span className="text-gray-500 inline-flex items-center gap-1.5">
+                              {new Date(a.submitted_at).toLocaleString()}
+                              {a.is_late && <span className="badge bg-amber-50 text-amber-700">late</span>}
+                            </span>
                             <span className={`font-semibold ${pctColor(a.percentage)}`}>{a.total_score}/{a.max_score} · {a.percentage}%</span>
                           </button>
                         ))}

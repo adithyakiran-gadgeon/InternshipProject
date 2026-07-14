@@ -8,8 +8,11 @@ export const interviewApi = {
     }),
 
   // trigger the LangGraph agent (async, poll status afterwards)
-  generate: (sessionId, count = 9) =>
-    api.post(`/interview/generate/${sessionId}?count=${count}`),
+  generate: (sessionId, count = 9, timeLimitMinutes = null) => {
+    const params = new URLSearchParams({ count })
+    if (timeLimitMinutes) params.set('time_limit_minutes', timeLimitMinutes)
+    return api.post(`/interview/generate/${sessionId}?${params.toString()}`)
+  },
 
   status: (sessionId) => api.get(`/interview/status/${sessionId}`),
 
@@ -23,6 +26,8 @@ export const interviewApi = {
 
   dashboard: () => api.get('/interview/dashboard'),
 
-  // join an employer assessment by share token or join code
-  join: ({ code, token }) => api.post('/interview/join', { code, token }),
+  // join an employer assessment by share token or join code, plus any
+  // profile fields the test requires (age / dob / education)
+  join: ({ code, token, age, dob, education }) =>
+    api.post('/interview/join', { code, token, age, dob, education }),
 }

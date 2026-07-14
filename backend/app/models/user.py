@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
-    Column, String, Boolean, DateTime, ForeignKey,
+    Column, String, Boolean, DateTime, Date, ForeignKey,
     Integer, Float, Text, Enum as SAEnum, UniqueConstraint
 )
 from sqlalchemy.orm import relationship
@@ -94,6 +94,7 @@ class Document(Base):
     filename = Column(String, nullable=False)        # original uploaded name
     file_path = Column(String, nullable=False)        # local filesystem path
     parsed_text = Column(Text, default="")
+    content_hash = Column(String, nullable=True, index=True)  # sha256 of raw upload bytes; dedup on re-upload
     status = Column(SAEnum(DocumentStatus), default=DocumentStatus.processing)
     chunk_count = Column(Integer, default=0)
     created_at = Column(DateTime(timezone=True), default=utcnow)
@@ -120,6 +121,17 @@ class InterviewSession(Base):
     share_token = Column(String, unique=True, nullable=True, index=True)
     join_code = Column(String, unique=True, nullable=True, index=True)
     max_attempts = Column(Integer, nullable=True)   # None = unlimited
+    # timing: None = untimed. started_at anchors the countdown for mock sessions
+    # (single owner/taker); assessment-mode candidates get their own anchor on
+    # SessionParticipant.started_at instead, since many candidates share one session.
+    time_limit_minutes = Column(Integer, nullable=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    # comma-separated subset of {"age", "dob", "education"} the employer requires
+    # candidates to fill in before joining an assessment
+    required_profile_fields = Column(String, nullable=True)
+    # comma-separated, lowercased candidate emails allowed to join. None/empty = anyone
+    # with the link/code can join (backward-compatible default).
+    allowed_emails = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow)
 
     user = relationship("User", back_populates="sessions")
@@ -158,6 +170,7 @@ class Attempt(Base):
     submitted_at = Column(DateTime(timezone=True), default=utcnow)
     total_score = Column(Float, default=0.0)
     max_score = Column(Float, default=0.0)
+    is_late = Column(Boolean, default=False)   # submitted after the session's time_limit_minutes elapsed
 
     session = relationship("InterviewSession", back_populates="attempts")
     user = relationship("User", back_populates="attempts")
@@ -188,6 +201,10 @@ class SessionParticipant(Base):
     session_id = Column(String, ForeignKey("interview_sessions.id"), nullable=False)
     candidate_id = Column(String, ForeignKey("users.id"), nullable=False)
     joined_at = Column(DateTime(timezone=True), default=utcnow)
+    started_at = Column(DateTime(timezone=True), nullable=True)   # set when the candidate first views questions
+    age = Column(Integer, nullable=True)
+    dob = Column(Date, nullable=True)
+    education = Column(String, nullable=True)
 
     session = relationship("InterviewSession", back_populates="participants")
     candidate = relationship("User")

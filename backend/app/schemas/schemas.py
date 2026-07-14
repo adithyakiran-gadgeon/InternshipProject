@@ -1,6 +1,6 @@
 from pydantic import BaseModel, EmailStr, field_validator
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, date
 from app.models.user import (
     DocType, DocumentStatus, SessionStatus,
     QuestionType, QuestionSource, Difficulty, UserRole,
@@ -104,6 +104,8 @@ class QuestionsResponse(BaseModel):
     session_id: str
     status: SessionStatus
     questions: List[QuestionOut] = []
+    time_limit_minutes: Optional[int] = None
+    remaining_seconds: Optional[int] = None   # server-computed; None if untimed
 
 
 # ── Submit / grading ──────────────────────────────────
@@ -157,6 +159,7 @@ class DashboardAttempt(BaseModel):
     max_score: float
     percentage: float
     submitted_at: datetime
+    is_late: bool = False
 
 
 class DashboardSession(BaseModel):
@@ -199,6 +202,9 @@ class EmployerTestSummary(BaseModel):
     participant_count: int
     attempt_count: int
     avg_percentage: Optional[float] = None
+    time_limit_minutes: Optional[int] = None
+    max_attempts: Optional[int] = None
+    allowed_email_count: Optional[int] = None   # None = open to anyone with the link/code
 
 
 class CandidateResult(BaseModel):
@@ -207,6 +213,9 @@ class CandidateResult(BaseModel):
     email: str
     attempts: List[DashboardAttempt] = []
     best_percentage: Optional[float] = None
+    age: Optional[int] = None
+    dob: Optional[date] = None
+    education: Optional[str] = None
 
 
 class TestResultsResponse(BaseModel):
@@ -222,6 +231,9 @@ class TestResultsResponse(BaseModel):
 class JoinRequest(BaseModel):
     code: Optional[str] = None      # join_code
     token: Optional[str] = None     # share_token (from URL)
+    age: Optional[int] = None
+    dob: Optional[date] = None
+    education: Optional[str] = None
 
 
 class JoinResponse(BaseModel):

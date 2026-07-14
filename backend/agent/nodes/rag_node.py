@@ -20,6 +20,7 @@ def rag_node(state: dict) -> dict:
     skills = info.get("skills", [])
 
     query = f"{role} {' '.join(skills[:8])} responsibilities key concepts experience"
+    logger.debug(f"[rag_node] query={query!r} document_ids={state.get('document_ids', [])}")
     chunks = faiss_search.invoke({
         "query": query,
         "document_ids": state.get("document_ids", []),
@@ -42,4 +43,5 @@ def rag_node(state: dict) -> dict:
     for q in questions:
         q["source"] = "rag"   # keep Gemini's technical/behavioral type
     logger.info(f"[rag_node] {len(questions)} questions (chunks={len(chunks)})")
+    logger.debug(f"[rag_node] question_texts={[q['question_text'] for q in questions]}")
     return {"rag_questions": questions}

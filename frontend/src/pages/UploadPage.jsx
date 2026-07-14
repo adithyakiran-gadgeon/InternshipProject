@@ -42,6 +42,7 @@ export default function UploadPage() {
   const [resume, setResume] = useState(null)
   const [jd, setJd] = useState(null)
   const [count, setCount] = useState(9)
+  const [timeLimit, setTimeLimit] = useState('')
   const [busy, setBusy] = useState(false)
 
   const needsResume = docType === 'resume' || docType === 'both'
@@ -61,7 +62,7 @@ export default function UploadPage() {
       const up = await interviewApi.upload(fd)
       const sessionId = up.data.session_id
 
-      await interviewApi.generate(sessionId, count)
+      await interviewApi.generate(sessionId, count, timeLimit ? Number(timeLimit) : null)
 
       reset()
       setSession(sessionId)
@@ -110,13 +111,24 @@ export default function UploadPage() {
           {needsResume && <FilePicker label="Resume" file={resume} onPick={setResume} />}
           {needsJd && <FilePicker label="Job description" file={jd} onPick={setJd} />}
 
-          <div>
-            <label className="label">Number of questions</label>
-            <input
-              type="number" min={3} max={20} value={count}
-              onChange={(e) => setCount(Number(e.target.value))}
-              className="input w-32"
-            />
+          <div className="flex gap-4">
+            <div>
+              <label className="label">Number of questions</label>
+              <input
+                type="number" min={3} max={20} value={count}
+                onChange={(e) => setCount(Number(e.target.value))}
+                className="input w-32"
+              />
+            </div>
+            <div>
+              <label className="label">Time limit (minutes, optional)</label>
+              <input
+                type="number" min={1} max={180} value={timeLimit}
+                onChange={(e) => setTimeLimit(e.target.value)}
+                placeholder="Untimed"
+                className="input w-32"
+              />
+            </div>
           </div>
 
           <button onClick={handleStart} disabled={busy} className="btn-primary w-full justify-center py-2.5">

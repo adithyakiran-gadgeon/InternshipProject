@@ -45,6 +45,7 @@ def generate_questions(instruction: str, count: int) -> List[dict]:
     except Exception as exc:
         logger.error(f"[generation] Gemini failed: {type(exc).__name__}: {exc}", exc_info=True)
         return []
+    logger.debug(f"[generation] raw Gemini output ({len(raw)} items): {raw}")
 
     cleaned = []
     for q in raw:

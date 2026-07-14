@@ -2,6 +2,7 @@
 
 Local filesystem storage + FAISS only (no S3 / OpenSearch).
 """
+import hashlib
 import logging
 from typing import Tuple
 
@@ -11,6 +12,12 @@ from app.services import local_storage
 from app.services import vectors
 
 logger = logging.getLogger(__name__)
+
+
+def hash_bytes(file_bytes: bytes) -> str:
+    """SHA-256 hex digest of raw upload bytes — used to detect a repeat upload of
+    the same content so we can skip re-parsing/re-embedding it."""
+    return hashlib.sha256(file_bytes).hexdigest()
 
 # mimetype → extension, mirrors the allowed upload types
 EXT_BY_CONTENT_TYPE = {

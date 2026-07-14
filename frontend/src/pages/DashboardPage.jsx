@@ -119,7 +119,10 @@ export default function DashboardPage() {
                             to={`/results/${a.attempt_id}`}
                             className="flex items-center justify-between text-xs py-1 px-2 rounded hover:bg-gray-50"
                           >
-                            <span className="text-gray-500">{new Date(a.submitted_at).toLocaleString()}</span>
+                            <span className="text-gray-500 inline-flex items-center gap-1.5">
+                              {new Date(a.submitted_at).toLocaleString()}
+                              {a.is_late && <span className="badge bg-amber-50 text-amber-700">late</span>}
+                            </span>
                             <span className={`font-semibold ${pctColor(a.percentage)}`}>
                               {a.total_score}/{a.max_score} · {a.percentage}%
                             </span>

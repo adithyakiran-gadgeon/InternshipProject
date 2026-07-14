@@ -21,6 +21,7 @@ from agent.nodes.critic import critic_node
 from agent.nodes.finalizer import finalizer_node
 from app.services.session_service import update_status
 from app.models.user import SessionStatus
+from app.core.logging_config import session_id_ctx
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +86,10 @@ def run_agent(initial_state: dict) -> dict:
     and groq/gemini autolog nest the individual LLM calls.
     """
     session_id = initial_state.get("session_id")
+    token = session_id_ctx.set(session_id or "-")
     try:
+        logger.info(f"[graph] agent run starting (doc_type={initial_state.get('doc_type')}, "
+                    f"target_count={initial_state.get('target_count')})")
         result = _graph.invoke(initial_state, config={"recursion_limit": 50})
         return result
     except Exception as exc:
@@ -94,3 +98,5 @@ def run_agent(initial_state: dict) -> dict:
         update_status(session_id, SessionStatus.error,
                       message="Question generation failed.", error=str(exc))
         return {}
+    finally:
+        session_id_ctx.reset(token)

@@ -83,7 +83,7 @@ def run_agent(initial_state: dict) -> dict:
 
     Updates session status on failure; nodes update status as they progress.
     The @mlflow.trace span is the root; langchain autolog nests the graph nodes,
-    and groq/gemini autolog nest the individual LLM calls.
+    and groq/anthropic autolog nest the individual LLM calls.
     """
     session_id = initial_state.get("session_id")
     token = session_id_ctx.set(session_id or "-")

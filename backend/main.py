@@ -25,7 +25,7 @@ def _setup_mlflow():
     for name, fn in (
         ("langchain", lambda: mlflow.langchain.autolog()),   # traces LangGraph nodes/edges
         ("groq", lambda: mlflow.groq.autolog()),             # Groq LLM calls (analyzer/critic/grading)
-        ("gemini", lambda: mlflow.gemini.autolog()),         # Gemini question generation
+        ("anthropic", lambda: mlflow.anthropic.autolog()),   # Claude question generation
     ):
         try:
             fn()

@@ -17,9 +17,12 @@ class Settings(BaseSettings):
     # CockroachDB
     DATABASE_URL: str
 
-    # LLM
+    # LLM — keys and model names are env-overridable so providers/models can be
+    # swapped from .env without touching code
     GROQ_API_KEY: str
-    GEMINI_API_KEY: str
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+    ANTHROPIC_API_KEY: str
+    ANTHROPIC_MODEL: str = "claude-opus-4-8"
 
     # Web search (interview-question research)
     TAVILY_API_KEY: str = ""

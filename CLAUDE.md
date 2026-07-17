@@ -12,7 +12,7 @@ An AI-driven interview prep platform. Candidates upload a resume and/or job desc
 ```bash
 docker compose up --build
 ```
-Requires a root `.env` with `SECRET_KEY`, `DATABASE_URL`, `GROQ_API_KEY`, `GEMINI_API_KEY`, `TAVILY_API_KEY` (see Known issues — the checked-in `.env.example` is stale, don't trust it blindly). Services: `backend` (:8000), `frontend` (:3000), `mlflow` (:5000), `chroma` (:8001 external / 8000 internal), `redis` (:6379), `db`/CockroachDB (:26257 SQL, :8080 admin UI).
+Requires a root `.env` with `SECRET_KEY`, `DATABASE_URL`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `TAVILY_API_KEY` (see Known issues — the checked-in `.env.example` is stale, don't trust it blindly). Services: `backend` (:8000), `frontend` (:3000), `mlflow` (:5000), `chroma` (:8001 external / 8000 internal), `redis` (:6379), `db`/CockroachDB (:26257 SQL, :8080 admin UI).
 
 ### Backend (`backend/`)
 ```bash
@@ -58,7 +58,7 @@ critic --(score < 7, retries < 2)--> planner   (loop back and regenerate)
 
 `run_agent()` is invoked from `interview_controller.py` inside a FastAPI `BackgroundTask` after `POST /api/v1/interview/generate/{session_id}`, with `recursion_limit=50`. Every node and the root graph run are wrapped in `@mlflow.trace(...)` spans (autolog is also enabled for langchain/groq/gemini in `main.py`) — MLflow here is purely for tracing/observability, not for metric/param logging.
 
-LLM wrappers live in `app/services/llm.py`: Groq (`llama-3.3-70b-versatile`) for extraction/critique/grading, Gemini (`gemini-2.5-flash`) for question generation, both via thin `groq_json()`/`gemini_structured()` helpers.
+LLM wrappers live in `app/services/llm.py`: Groq for extraction/critique/grading, Claude (Anthropic SDK) for question generation, via thin `groq_json()`/`claude_structured()` helpers. Provider models are env-configurable through `app/core/config.py` (`GROQ_MODEL`, default `llama-3.3-70b-versatile`; `ANTHROPIC_MODEL`, default `claude-opus-4-8`). `claude_structured()` uses `client.messages.parse()` with a Pydantic schema — no sampling params (rejected on current Claude models) and no `thinking` config (omitted so any model tier can be set via env).
 
 ### Vector store abstraction
 Backend supports three interchangeable vector store backends behind `app/services/vectors.py`, selected by `VECTOR_STORE` env var (`faiss` | `chroma` | `s3`) — note the docker-compose comment only mentions faiss/s3, but `chroma` is a real third option backed by the `chroma` container. The active backend can also be flipped at runtime (no restart) via `POST /api/v1/settings/vector-store/{mode}`; this override is in-memory only (`app/core/runtime_settings.py`) and resets on process restart.

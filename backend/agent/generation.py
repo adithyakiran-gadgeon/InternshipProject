@@ -1,4 +1,4 @@
-"""Shared interview-question generation via Gemini native structured output.
+"""Shared interview-question generation via Claude structured outputs.
 
 Every generator node (rag/web/gap) calls generate_questions() and then tags the
 results with its own `source` (and overrides `question_type` where the spec
@@ -6,9 +6,10 @@ requires it: web → web_researched, gap → gap).
 """
 import logging
 from typing import List
-from typing_extensions import TypedDict
 
-from app.services.llm import gemini_structured
+from pydantic import BaseModel, ConfigDict
+
+from app.services.llm import claude_structured
 
 logger = logging.getLogger(__name__)
 
@@ -16,12 +17,19 @@ VALID_TYPES = {"technical", "behavioral", "gap", "web_researched"}
 VALID_DIFFICULTY = {"easy", "medium", "hard"}
 
 
-class GenQuestion(TypedDict):
+class GenQuestion(BaseModel):
+    # model_answer collides with Pydantic's protected "model_" namespace — allow it
+    model_config = ConfigDict(protected_namespaces=())
+
     question_text: str
     question_type: str   # technical | behavioral
     difficulty: str      # easy | medium | hard
     model_answer: str
     explanation: str
+
+
+class GenQuestionList(BaseModel):
+    questions: List[GenQuestion]
 
 
 _PROMPT_TEMPLATE = """{instruction}
@@ -41,11 +49,12 @@ def generate_questions(instruction: str, count: int) -> List[dict]:
         return []
     prompt = _PROMPT_TEMPLATE.format(instruction=instruction, count=count)
     try:
-        raw = gemini_structured(prompt, list[GenQuestion])
+        result = claude_structured(prompt, GenQuestionList)
+        raw = [q.model_dump() for q in result.questions]
     except Exception as exc:
-        logger.error(f"[generation] Gemini failed: {type(exc).__name__}: {exc}", exc_info=True)
+        logger.error(f"[generation] Claude failed: {type(exc).__name__}: {exc}", exc_info=True)
         return []
-    logger.debug(f"[generation] raw Gemini output ({len(raw)} items): {raw}")
+    logger.debug(f"[generation] raw Claude output ({len(raw)} items): {raw}")
 
     cleaned = []
     for q in raw:

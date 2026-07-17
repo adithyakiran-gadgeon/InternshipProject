@@ -14,7 +14,7 @@ pymupdf==1.24.7
 python-docx==1.1.2
 sentence-transformers==3.0.1
 groq==0.9.0
-google-generativeai==0.7.2
+anthropic==0.117.0
 pydantic==2.8.2
 pydantic-settings==2.3.4
 python-dotenv==1.0.1
@@ -27,8 +27,8 @@ faiss-cpu==1.8.0
 # AWS S3 Vectors (production vector store) — needs a boto3 with the s3vectors client
 boto3==1.43.36
 # ChromaDB is accessed via its REST API over httpx (run as a separate container).
-# The chromadb python package is intentionally NOT installed: it pins protobuf>=5
-# (breaks google-generativeai) and tokenizers<0.22 (breaks sentence-transformers).
+# The chromadb python package is intentionally NOT installed: it pins
+# tokenizers<0.22 (breaks sentence-transformers).
 # Agent stack
 langgraph==0.2.39
 langchain-core==0.3.15
